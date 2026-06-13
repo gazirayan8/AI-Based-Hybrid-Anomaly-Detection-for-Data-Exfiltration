@@ -1,0 +1,318 @@
+# ==========================================================
+# INSTALL
+# ==========================================================
+
+!pip install xgboost kagglehub pyarrow -q
+
+# ==========================================================
+# IMPORTS
+# ==========================================================
+
+import pandas as pd
+import numpy as np
+import kagglehub
+import os
+import joblib
+import xgboost as xgb
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.metrics import (
+    classification_report,
+    confusion_matrix,
+    roc_auc_score
+)
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# ==========================================================
+# LOAD DATASET
+# ==========================================================
+
+path = kagglehub.dataset_download(
+    "dhoogla/nf-cse-cic-ids2018"
+)
+
+file_path = os.path.join(
+    path,
+    "NF-CSE-CIC-IDS2018.parquet"
+)
+
+df = pd.read_parquet(file_path)
+
+print("Dataset Shape:", df.shape)
+
+# ==========================================================
+# ATTACK MAPPING
+# ==========================================================
+
+def map_attack(x):
+
+    if x == "Benign":
+        return "BENIGN"
+
+    elif x == "Bot":
+        return "BOTNET"
+
+    elif "Infilteration" in str(x):
+        return "INFILTRATION"
+
+    elif (
+        "Brute" in str(x)
+        or "SSH" in str(x)
+        or "FTP" in str(x)
+    ):
+        return "BRUTE_FORCE"
+
+    elif (
+        "DoS" in str(x)
+        or "DDOS" in str(x)
+        or "DDoS" in str(x)
+    ):
+        return "DOS_DDOS"
+
+    else:
+        return "REMOVE"
+
+df["Attack_Class"] = df["Attack"].apply(
+    map_attack
+)
+
+df = df[
+    df["Attack_Class"] != "REMOVE"
+]
+
+print("\nClass Distribution:")
+print(df["Attack_Class"].value_counts())
+
+# ==========================================================
+# BALANCED DATASET
+# ==========================================================
+
+benign = df[
+    df["Attack_Class"] == "BENIGN"
+].sample(
+    200000,
+    random_state=42
+)
+
+dos = df[
+    df["Attack_Class"] == "DOS_DDOS"
+]
+
+brute = df[
+    df["Attack_Class"] == "BRUTE_FORCE"
+]
+
+infiltration = df[
+    df["Attack_Class"] == "INFILTRATION"
+]
+
+botnet = df[
+    df["Attack_Class"] == "BOTNET"
+]
+
+balanced_df = pd.concat([
+    benign,
+    dos,
+    brute,
+    infiltration,
+    botnet
+])
+
+balanced_df = balanced_df.sample(
+    frac=1,
+    random_state=42
+)
+
+print("\nBalanced Shape:", balanced_df.shape)
+
+print("\nBalanced Distribution:")
+print(
+    balanced_df["Attack_Class"]
+    .value_counts()
+)
+
+# ==========================================================
+# FEATURES
+# ==========================================================
+
+features = [
+    "L4_SRC_PORT",
+    "L4_DST_PORT",
+    "PROTOCOL",
+    "L7_PROTO",
+    "IN_BYTES",
+    "OUT_BYTES",
+    "IN_PKTS",
+    "OUT_PKTS",
+    "TCP_FLAGS",
+    "FLOW_DURATION_MILLISECONDS"
+]
+
+X = balanced_df[features]
+
+y = balanced_df["Attack_Class"]
+
+# ==========================================================
+# LABEL ENCODING
+# ==========================================================
+
+le = LabelEncoder()
+
+y_encoded = le.fit_transform(y)
+
+print("\nClasses:")
+for idx, cls in enumerate(le.classes_):
+    print(idx, "->", cls)
+
+# ==========================================================
+# TRAIN TEST SPLIT
+# ==========================================================
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y_encoded,
+    test_size=0.2,
+    random_state=42,
+    stratify=y_encoded
+)
+
+print("\nTrain Shape:", X_train.shape)
+print("Test Shape:", X_test.shape)
+
+# ==========================================================
+# XGBOOST MODEL
+# ==========================================================
+
+model = xgb.XGBClassifier(
+    objective='multi:softprob',
+    num_class=len(le.classes_),
+
+    n_estimators=300,
+    max_depth=8,
+    learning_rate=0.1,
+
+    subsample=0.8,
+    colsample_bytree=0.8,
+
+    tree_method="hist",
+
+    random_state=42,
+    eval_metric="mlogloss"
+)
+
+# ==========================================================
+# TRAIN
+# ==========================================================
+
+model.fit(
+    X_train,
+    y_train
+)
+
+# ==========================================================
+# PREDICTIONS
+# ==========================================================
+
+y_pred = model.predict(X_test)
+
+y_prob = model.predict_proba(X_test)
+
+# ==========================================================
+# CLASSIFICATION REPORT
+# ==========================================================
+
+print("\nClassification Report:\n")
+
+print(
+    classification_report(
+        y_test,
+        y_pred,
+        target_names=le.classes_
+    )
+)
+
+# ==========================================================
+# CONFUSION MATRIX
+# ==========================================================
+
+cm = confusion_matrix(
+    y_test,
+    y_pred
+)
+
+plt.figure(figsize=(10,8))
+
+sns.heatmap(
+    cm,
+    annot=True,
+    fmt='d',
+    cmap='Blues',
+    xticklabels=le.classes_,
+    yticklabels=le.classes_
+)
+
+plt.title("Confusion Matrix")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.show()
+
+# ==========================================================
+# MULTICLASS ROC-AUC
+# ==========================================================
+
+roc_auc = roc_auc_score(
+    y_test,
+    y_prob,
+    multi_class="ovr"
+)
+
+print("\nMulticlass ROC-AUC:", roc_auc)
+
+# ==========================================================
+# FEATURE IMPORTANCE
+# ==========================================================
+
+importance = model.feature_importances_
+
+feature_df = pd.DataFrame({
+    "Feature": features,
+    "Importance": importance
+})
+
+feature_df = feature_df.sort_values(
+    by="Importance",
+    ascending=False
+)
+
+print("\nFeature Importance:")
+print(feature_df)
+
+plt.figure(figsize=(10,6))
+
+sns.barplot(
+    data=feature_df,
+    x="Importance",
+    y="Feature"
+)
+
+plt.title("XGBoost Feature Importance")
+plt.show()
+
+# ==========================================================
+# SAVE MODEL
+# ==========================================================
+
+joblib.dump(
+    model,
+    "xgb_model.pkl"
+)
+
+joblib.dump(
+    le,
+    "label_encoder.pkl"
+)
+
+print("\nModel Saved Successfully")

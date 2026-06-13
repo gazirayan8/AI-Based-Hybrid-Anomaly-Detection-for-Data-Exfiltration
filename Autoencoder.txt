@@ -1,0 +1,311 @@
+import kagglehub
+import os
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import (
+    confusion_matrix,
+    classification_report,
+    roc_curve,
+    auc,
+    precision_recall_curve,
+    average_precision_score
+)
+
+import tensorflow as tf
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import Input, Dense
+from tensorflow.keras.callbacks import EarlyStopping
+
+
+# ==========================================
+# DOWNLOAD DATASET
+# ==========================================
+dataset_path = kagglehub.dataset_download("dhoogla/nf-cse-cic-ids2018")
+
+print("Dataset path:", dataset_path)
+
+file_path = os.path.join(
+    dataset_path,
+    "NF-CSE-CIC-IDS2018.parquet"
+)
+
+print("Using file:", file_path)
+
+
+# ==========================================
+# LOAD DATASET
+# ==========================================
+df = pd.read_parquet(file_path)
+
+print("Original Shape:", df.shape)
+
+
+# ==========================================
+# FEATURES
+# ==========================================
+features = [
+    'L4_SRC_PORT',
+    'L4_DST_PORT',
+    'PROTOCOL',
+    'L7_PROTO',
+    'IN_BYTES',
+    'OUT_BYTES',
+    'IN_PKTS',
+    'OUT_PKTS',
+    'TCP_FLAGS',
+    'FLOW_DURATION_MILLISECONDS'
+]
+
+
+# ==========================================
+# CLEAN
+# ==========================================
+df = df[features + ['Attack']].copy()
+
+df.replace([np.inf, -np.inf], np.nan, inplace=True)
+df.dropna(inplace=True)
+
+print("Clean Shape:", df.shape)
+
+
+# ==========================================
+# SPLIT
+# ==========================================
+benign_df = df[df["Attack"] == "Benign"]
+attack_df = df[df["Attack"] != "Benign"]
+
+print("Benign Shape:", benign_df.shape)
+print("Attack Shape:", attack_df.shape)
+
+
+# ==========================================
+# SAMPLE DATA
+# ==========================================
+train_df = benign_df.sample(
+    n=800000,
+    random_state=42
+)
+
+test_benign = benign_df.sample(
+    n=200000,
+    random_state=42
+)
+
+test_attack = attack_df.sample(
+    n=200000,
+    random_state=42
+)
+
+test_df = pd.concat(
+    [test_benign, test_attack],
+    ignore_index=True
+)
+
+print("Train Shape:", train_df.shape)
+print("Test Shape:", test_df.shape)
+
+
+# ==========================================
+# FEATURES
+# ==========================================
+X_train = train_df[features]
+X_test = test_df[features]
+
+y_true = np.where(
+    test_df["Attack"] == "Benign",
+    0,
+    1
+)
+
+
+# ==========================================
+# SCALE
+# ==========================================
+scaler = StandardScaler()
+
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+
+# ==========================================
+# BUILD AUTOENCODER
+# ==========================================
+input_dim = X_train_scaled.shape[1]
+
+input_layer = Input(shape=(input_dim,))
+
+encoded = Dense(32, activation='relu')(input_layer)
+encoded = Dense(16, activation='relu')(encoded)
+encoded = Dense(8, activation='relu')(encoded)
+
+decoded = Dense(16, activation='relu')(encoded)
+decoded = Dense(32, activation='relu')(decoded)
+decoded = Dense(input_dim, activation='linear')(decoded)
+
+autoencoder = Model(
+    inputs=input_layer,
+    outputs=decoded
+)
+
+autoencoder.compile(
+    optimizer='adam',
+    loss='mse'
+)
+
+autoencoder.summary()
+
+
+# ==========================================
+# TRAIN
+# ==========================================
+early_stop = EarlyStopping(
+    monitor='val_loss',
+    patience=5,
+    restore_best_weights=True
+)
+
+history = autoencoder.fit(
+    X_train_scaled,
+    X_train_scaled,
+    epochs=25,
+    batch_size=4096,
+    validation_split=0.1,
+    callbacks=[early_stop],
+    verbose=1
+)
+
+
+# ==========================================
+# TRAIN RECONSTRUCTION ERROR
+# ==========================================
+train_pred = autoencoder.predict(X_train_scaled)
+
+train_mse = np.mean(
+    np.square(X_train_scaled - train_pred),
+    axis=1
+)
+
+threshold = np.percentile(train_mse, 90)
+
+print("\nThreshold:", threshold)
+
+
+# ==========================================
+# TEST
+# ==========================================
+test_pred = autoencoder.predict(X_test_scaled)
+
+test_mse = np.mean(
+    np.square(X_test_scaled - test_pred),
+    axis=1
+)
+
+preds = np.where(
+    test_mse > threshold,
+    1,
+    0
+)
+
+
+# ==========================================
+# EVALUATION
+# ==========================================
+cm = confusion_matrix(y_true, preds)
+
+print("\nConfusion Matrix:")
+print(cm)
+
+print("\nClassification Report:")
+print(classification_report(y_true, preds))
+
+
+# ==========================================
+# ROC
+# ==========================================
+fpr, tpr, _ = roc_curve(
+    y_true,
+    test_mse
+)
+
+roc_auc = auc(fpr, tpr)
+
+print("\nROC-AUC:", roc_auc)
+
+
+# ==========================================
+# PR
+# ==========================================
+precision, recall, _ = precision_recall_curve(
+    y_true,
+    test_mse
+)
+
+pr_auc = average_precision_score(
+    y_true,
+    test_mse
+)
+
+print("PR-AUC:", pr_auc)
+
+
+# ==========================================
+# CONFUSION MATRIX PLOT
+# ==========================================
+plt.figure(figsize=(6,5))
+
+sns.heatmap(
+    cm,
+    annot=True,
+    fmt='d',
+    cmap='Blues'
+)
+
+plt.title("Dense Autoencoder Confusion Matrix")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+
+plt.show()
+
+
+# ==========================================
+# ROC CURVE
+# ==========================================
+plt.figure(figsize=(7,6))
+
+plt.plot(
+    fpr,
+    tpr,
+    label=f'ROC AUC = {roc_auc:.3f}'
+)
+
+plt.plot([0, 1], [0, 1], linestyle='--')
+
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.title("Dense Autoencoder ROC Curve")
+plt.legend()
+
+plt.show()
+
+
+# ==========================================
+# PR CURVE
+# ==========================================
+plt.figure(figsize=(7,6))
+
+plt.plot(
+    recall,
+    precision,
+    label=f'PR AUC = {pr_auc:.3f}'
+)
+
+plt.xlabel("Recall")
+plt.ylabel("Precision")
+plt.title("Dense Autoencoder Precision-Recall Curve")
+plt.legend()
+
+plt.show()

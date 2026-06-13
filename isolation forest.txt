@@ -1,0 +1,237 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import (
+    confusion_matrix,
+    classification_report,
+    roc_curve,
+    auc,
+    precision_recall_curve,
+    average_precision_score
+)
+
+# ==========================================
+# LOAD DATASET
+# ==========================================
+file_path = "/root/.cache/kagglehub/datasets/dhoogla/nf-cse-cic-ids2018/versions/2/NF-CSE-CIC-IDS2018.parquet"
+
+df = pd.read_parquet(file_path)
+
+print("Original Shape:", df.shape)
+
+# ==========================================
+# FEATURE SELECTION
+# ==========================================
+features = [
+    'L4_SRC_PORT',
+    'L4_DST_PORT',
+    'PROTOCOL',
+    'L7_PROTO',
+    'IN_BYTES',
+    'OUT_BYTES',
+    'IN_PKTS',
+    'OUT_PKTS',
+    'TCP_FLAGS',
+    'FLOW_DURATION_MILLISECONDS'
+]
+
+# ==========================================
+# CLEAN
+# ==========================================
+df = df[features + ['Attack']].copy()
+
+df.replace([np.inf, -np.inf], np.nan, inplace=True)
+df.dropna(inplace=True)
+
+print("Clean Shape:", df.shape)
+
+# ==========================================
+# TRAIN DATA
+# BENIGN ONLY
+# ==========================================
+benign_df = df[df["Attack"] == "Benign"]
+
+print("Benign Shape:", benign_df.shape)
+
+train_df = benign_df.sample(
+    n=500000,
+    random_state=42
+)
+
+print("Training Shape:", train_df.shape)
+
+# ==========================================
+# TEST DATA
+# BALANCED
+# ==========================================
+attack_df = df[df["Attack"] != "Benign"]
+
+print("Attack Shape:", attack_df.shape)
+
+test_benign = benign_df.sample(
+    n=200000,
+    random_state=42
+)
+
+test_attack = attack_df.sample(
+    n=200000,
+    random_state=42
+)
+
+test_df = pd.concat(
+    [test_benign, test_attack],
+    ignore_index=True
+)
+
+print("Testing Shape:", test_df.shape)
+
+# ==========================================
+# SPLIT
+# ==========================================
+X_train = train_df[features]
+X_test = test_df[features]
+
+y_true = np.where(
+    test_df["Attack"] == "Benign",
+    0,
+    1
+)
+
+# ==========================================
+# SCALE
+# ==========================================
+scaler = StandardScaler()
+
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# ==========================================
+# ISOLATION FOREST
+# ==========================================
+iso = IsolationForest(
+    n_estimators=200,
+    contamination=0.15,
+    random_state=42,
+    n_jobs=-1
+)
+
+iso.fit(X_train_scaled)
+
+print("Isolation Forest trained successfully")
+
+# ==========================================
+# PREDICTIONS
+# ==========================================
+preds = iso.predict(X_test_scaled)
+
+# convert:
+# 1 -> normal
+# -1 -> anomaly
+preds = np.where(preds == 1, 0, 1)
+
+# ==========================================
+# EVALUATION
+# ==========================================
+cm = confusion_matrix(y_true, preds)
+
+print("\nConfusion Matrix:")
+print(cm)
+
+print("\nClassification Report:")
+print(classification_report(y_true, preds))
+
+# ==========================================
+# ROC + PR SCORES
+# ==========================================
+scores = iso.decision_function(X_test_scaled)
+
+# invert:
+# higher anomaly score = more suspicious
+anomaly_scores = -scores
+
+# ROC
+fpr, tpr, roc_thresholds = roc_curve(
+    y_true,
+    anomaly_scores
+)
+
+roc_auc = auc(fpr, tpr)
+
+print("\nROC-AUC:", roc_auc)
+
+# PR
+precision, recall, pr_thresholds = precision_recall_curve(
+    y_true,
+    anomaly_scores
+)
+
+pr_auc = average_precision_score(
+    y_true,
+    anomaly_scores
+)
+
+print("PR-AUC:", pr_auc)
+
+# ==========================================
+# CONFUSION MATRIX PLOT
+# ==========================================
+plt.figure(figsize=(6,5))
+
+sns.heatmap(
+    cm,
+    annot=True,
+    fmt='d',
+    cmap='Blues'
+)
+
+plt.title("Isolation Forest Confusion Matrix")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+
+plt.show()
+
+# ==========================================
+# ROC CURVE
+# ==========================================
+plt.figure(figsize=(7,6))
+
+plt.plot(
+    fpr,
+    tpr,
+    label=f'ROC AUC = {roc_auc:.3f}'
+)
+
+plt.plot(
+    [0, 1],
+    [0, 1],
+    linestyle='--'
+)
+
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.title("Isolation Forest ROC Curve")
+plt.legend()
+
+plt.show()
+
+# ==========================================
+# PRECISION-RECALL CURVE
+# ==========================================
+plt.figure(figsize=(7,6))
+
+plt.plot(
+    recall,
+    precision,
+    label=f'PR AUC = {pr_auc:.3f}'
+)
+
+plt.xlabel("Recall")
+plt.ylabel("Precision")
+plt.title("Isolation Forest Precision-Recall Curve")
+plt.legend()
+
+plt.show()

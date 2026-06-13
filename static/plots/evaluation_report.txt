@@ -1,0 +1,41 @@
+=== HYBRID IDS EVALUATION REPORT ===
+
+--- XGBoost Classification Report ---
+              precision    recall  f1-score   support
+
+      BENIGN       0.91      1.00      0.95    100000
+      BOTNET       1.00      1.00      1.00      3099
+ BRUTE_FORCE       0.93      0.88      0.91     17108
+    DOS_DDOS       0.96      0.97      0.97     44717
+INFILTRATION       0.94      0.14      0.24     11875
+
+    accuracy                           0.92    176799
+   macro avg       0.95      0.80      0.81    176799
+weighted avg       0.93      0.92      0.90    176799
+
+--- Isolation Forest Binary Report ---
+              precision    recall  f1-score   support
+
+      Normal       0.62      0.93      0.74    100000
+     Anomaly       0.74      0.26      0.39     76799
+
+    accuracy                           0.64    176799
+   macro avg       0.68      0.60      0.57    176799
+weighted avg       0.67      0.64      0.59    176799
+
+--- Autoencoder Binary Report ---
+              precision    recall  f1-score   support
+
+      Normal       0.74      0.93      0.83    100000
+     Anomaly       0.86      0.58      0.69     76799
+
+    accuracy                           0.78    176799
+   macro avg       0.80      0.76      0.76    176799
+weighted avg       0.80      0.78      0.77    176799
+
+--- Decision Engine Output Counts ---
+  KNOWN_ATTACK: 60324
+  NORMAL: 103025
+  POTENTIAL_DATA_EXFILTRATION: 3773
+  STATISTICAL_ANOMALY: 3779
+  SUSPICIOUS_ACTIVITY: 5898

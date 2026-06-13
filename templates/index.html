@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hybrid IDS Dashboard - Network Anomaly & Exfiltration Detection</title>
+    <!-- Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #f8fafc;
+            --bg-card: #ffffff;
+            --border-color: #e2e8f0;
+            
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            
+            --primary: #334155; /* Slate 700 */
+            --primary-hover: #1e293b; /* Slate 800 */
+            --primary-light: #f1f5f9; /* Slate 100 */
+            
+            /* Status Colors (Subtle, professional) */
+            --color-normal-text: #0f766e;
+            --color-normal-bg: #f0fdf4;
+            --color-normal-border: #bbf7d0;
+            
+            --color-warning-text: #b45309;
+            --color-warning-bg: #fffbeb;
+            --color-warning-border: #fde68a;
+            
+            --color-high-text: #c2410c;
+            --color-high-bg: #fff7ed;
+            --color-high-border: #fed7aa;
+            
+            --color-critical-text: #b91c1c;
+            --color-critical-bg: #fef2f2;
+            --color-critical-border: #fca5a5;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* Header */
+        header {
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo-section h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--primary);
+            letter-spacing: -0.025em;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .logo-section p {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        .pipeline-status {
+            display: flex;
+            gap: 1.5rem;
+            font-size: 0.75rem;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            background-color: var(--primary-light);
+            padding: 0.25rem 0.6rem;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: #10b981;
+        }
+
+        /* Layout Grid */
+        .dashboard-layout {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 1.5rem;
+            padding: 1.5rem;
+            flex-grow: 1;
+        }
+
+        /* Sidebar Panel */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 1.25rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+
+        .card-title {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Upload styling */
+        .upload-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: 6px;
+            padding: 2rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background-color: #fafafa;
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--text-secondary);
+            background-color: var(--primary-light);
+        }
+
+        .upload-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+            color: var(--text-muted);
+        }
+
+        .upload-zone p {
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+        }
+
+        .upload-zone span {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            padding: 0.6rem 1rem;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-card);
+            color: var(--text-secondary);
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.2s;
+            margin-top: 0.75rem;
+        }
+
+        .btn:hover {
+            background-color: var(--primary-light);
+            color: var(--text-primary);
+        }
+
+        .btn-primary {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-hover);
+            color: white;
+        }
+
+        /* Model tabs visual section */
+        .vis-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 0.75rem;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .tab-btn.active {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .tab-btn.active::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background-color: var(--primary);
+        }
+
+        .tab-content {
+            display: none;
+            text-align: center;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .vis-image {
+            width: 100%;
+            max-height: 220px;
+            object-fit: contain;
+            border-radius: 4px;
+            margin-top: 0.25rem;
+            background-color: #fafafa;
+            border: 1px solid #f1f5f9;
+        }
+
+        /* Main Workspace Panel */
+        .workspace {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 1rem;
+        }
+
+        .stat-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 1rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card-title {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+        }
+
+        .stat-card-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .stat-card-badge {
+            position: absolute;
+            top: 0.75rem;
+            right: 0.75rem;
+            font-size: 0.65rem;
+            padding: 0.1rem 0.4rem;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+
+        /* Specific badge styles */
+        .badge-normal {
+            background-color: var(--color-normal-bg);
+            color: var(--color-normal-text);
+            border: 1px solid var(--color-normal-border);
+        }
+        .badge-warning {
+            background-color: var(--color-warning-bg);
+            color: var(--color-warning-text);
+            border: 1px solid var(--color-warning-border);
+        }
+        .badge-high {
+            background-color: var(--color-high-bg);
+            color: var(--color-high-text);
+            border: 1px solid var(--color-high-border);
+        }
+        .badge-critical {
+            background-color: var(--color-critical-bg);
+            color: var(--color-critical-text);
+            border: 1px solid var(--color-critical-border);
+        }
+        .badge-muted {
+            background-color: var(--primary-light);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+        }
+
+        /* Threat Indicator Meter */
+        .risk-meter-container {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 1rem;
+        }
+
+        .risk-meter-label {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+
+        .risk-meter-bar-outer {
+            flex-grow: 1;
+            height: 10px;
+            background-color: #f1f5f9;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .risk-meter-bar-inner {
+            height: 100%;
+            width: 0%;
+            background-color: #10b981;
+            transition: width 0.5s ease, background-color 0.5s ease;
+        }
+
+        .risk-meter-val {
+            font-size: 0.875rem;
+            font-weight: 700;
+            min-width: 45px;
+            text-align: right;
+        }
+
+        /* Data table container */
+        .results-container {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            min-height: 400px;
+        }
+
+        .results-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.75rem;
+            gap: 1rem;
+        }
+
+        .search-wrapper {
+            position: relative;
+            flex-grow: 1;
+            max-width: 300px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 0.45rem 0.75rem;
+            font-size: 0.8125rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            outline: none;
+            background-color: var(--bg-card);
+        }
+
+        .search-input:focus {
+            border-color: var(--text-secondary);
+        }
+
+        .filter-wrapper {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .select-filter {
+            padding: 0.45rem 0.75rem;
+            font-size: 0.8125rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            outline: none;
+            background-color: var(--bg-card);
+            color: var(--text-secondary);
+        }
+
+        /* Table Design */
+        .table-responsive {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow-x: auto;
+            flex-grow: 1;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.78rem;
+            text-align: left;
+        }
+
+        th {
+            background-color: #fafafa;
+            color: var(--text-secondary);
+            font-weight: 600;
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid #f1f5f9;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background-color: #fafbfc;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 0.15rem 0.45rem;
+            border-radius: 4px;
+            font-size: 0.6875rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .badge-yes {
+            background-color: #fee2e2;
+            color: #ef4444;
+            border: 1px solid #fca5a5;
+        }
+        .badge-no {
+            background-color: #ecfdf5;
+            color: #10b981;
+            border: 1px solid #a7f3d0;
+        }
+
+        .no-data-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 5rem 1rem;
+            color: var(--text-muted);
+            text-align: center;
+            flex-grow: 1;
+        }
+
+        .no-data-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: var(--border-color);
+        }
+
+        /* Table Pagination */
+        .pagination-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 0.75rem;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        .pagination-buttons {
+            display: flex;
+            gap: 0.25rem;
+        }
+
+        .page-btn {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            padding: 0.35rem 0.6rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .page-btn:hover:not(:disabled) {
+            background-color: var(--primary-light);
+            color: var(--text-primary);
+        }
+
+        .page-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Loading SpinnerOverlay */
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: rgba(255, 255, 255, 0.7);
+            z-index: 1000;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #e2e8f0;
+            border-radius: 50%;
+            border-top-color: var(--primary);
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .overlay p {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        /* Notification Toast */
+        .toast {
+            position: fixed;
+            bottom: 1.5rem;
+            right: 1.5rem;
+            background-color: #334155;
+            color: white;
+            padding: 0.75rem 1.25rem;
+            border-radius: 6px;
+            font-size: 0.8125rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            display: none;
+            z-index: 1001;
+        }
+
+        .toast.error {
+            background-color: #ef4444;
+        }
+
+        .toast.show {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(1rem); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header>
+            <div class="logo-section">
+                <h1>🛡️ Hybrid IDS Dashboard</h1>
+                <p>AI-Based Network Anomaly & Data Exfiltration Detection (IDS2018)</p>
+            </div>
+            <div class="pipeline-status">
+                <div class="status-badge" title="Supervised Pipeline">
+                    <span class="status-dot"></span>
+                    <span>XGBoost Pipeline</span>
+                </div>
+                <div class="status-badge" title="Unsupervised Pipeline">
+                    <span class="status-dot"></span>
+                    <span>Isolation Forest Pipeline</span>
+                </div>
+                <div class="status-badge" title="Unsupervised Pipeline">
+                    <span class="status-dot"></span>
+                    <span>Keras Autoencoder Pipeline</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dashboard Layout -->
+        <div class="dashboard-layout">
+            
+            <!-- Sidebar Panel -->
+            <div class="sidebar">
+                
+                <!-- Upload Panel -->
+                <div class="card">
+                    <div class="card-title">Ingest Records</div>
+                    <div class="upload-zone" id="uploadZone">
+                        <div class="upload-icon">📥</div>
+                        <p>Drag & drop CSV file here</p>
+                        <span>or click to select file</span>
+                        <input type="file" id="fileInput" class="file-input" accept=".csv">
+                    </div>
+                </div>
+
+                <!-- Pipeline Parameters / Stats Info -->
+                <div class="card">
+                    <div class="card-title">Model Specifications</div>
+                    <div style="font-size: 0.75rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 0.5rem;">
+                        <div><strong>Supervised Model:</strong> XGBoost (Multiclass)</div>
+                        <div><strong>Unsupervised Model A:</strong> Isolation Forest (Contam. 15%)</div>
+                        <div><strong>Unsupervised Model B:</strong> Deep Autoencoder (93% Threshold)</div>
+                        <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 0.25rem 0;">
+                        <div><strong>Features Utilized (10):</strong></div>
+                        <div style="color: var(--text-muted); display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem; font-size: 0.7rem;">
+                            <span>• L4_SRC_PORT</span>
+                            <span>• L4_DST_PORT</span>
+                            <span>• PROTOCOL</span>
+                            <span>• L7_PROTO</span>
+                            <span>• IN_BYTES</span>
+                            <span>• OUT_BYTES</span>
+                            <span>• IN_PKTS</span>
+                            <span>• OUT_PKTS</span>
+                            <span>• TCP_FLAGS</span>
+                            <span>• FLOW_DUR_MS</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Visualizations Tab Box -->
+                <div class="card" style="flex-grow: 1;">
+                    <div class="card-title">Training Visualizations</div>
+                    
+                    <div class="vis-tabs">
+                        <button class="tab-btn active" onclick="switchTab('xgb_tab')">XGBoost</button>
+                        <button class="tab-btn" onclick="switchTab('uns_tab')">Unsupervised</button>
+                        <button class="tab-btn" onclick="switchTab('dist_tab')">Dataset</button>
+                    </div>
+
+                    <div id="xgb_tab" class="tab-content active">
+                        <p style="font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.25rem;">Supervised Model Confusion Matrix</p>
+                        <img src="/static/plots/xgb_cm.png" class="vis-image" alt="XGBoost Confusion Matrix" onerror="this.src='https://placehold.co/400x300/e2e8f0/475569?text=Train+Model+First'">
+                        <img src="/static/plots/xgb_feature_importance.png" class="vis-image" alt="Feature Importance" style="margin-top: 0.5rem;" onerror="this.src='https://placehold.co/400x200/e2e8f0/475569?text=Train+Model+First'">
+                    </div>
+
+                    <div id="uns_tab" class="tab-content">
+                        <p style="font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.25rem;">ROC Curves (IF vs Autoencoder)</p>
+                        <img src="/static/plots/unsupervised_roc.png" class="vis-image" alt="ROC Curve" onerror="this.src='https://placehold.co/400x300/e2e8f0/475569?text=Train+Model+First'">
+                        <img src="/static/plots/unsupervised_pr.png" class="vis-image" alt="PR Curve" style="margin-top: 0.5rem;" onerror="this.src='https://placehold.co/400x300/e2e8f0/475569?text=Train+Model+First'">
+                    </div>
+
+                    <div id="dist_tab" class="tab-content">
+                        <p style="font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.25rem;">Kaggle IDS2018 Mapped Classes</p>
+                        <img src="/static/plots/class_distribution.png" class="vis-image" alt="Dataset Distribution" onerror="this.src='https://placehold.co/400x300/e2e8f0/475569?text=Train+Model+First'">
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Main Workspace Panel -->
+            <div class="workspace">
+                
+                <!-- Stats Grid -->
+                <div class="stats-grid">
+                    
+                    <div class="stat-card">
+                        <div class="stat-card-title">Total Batch Records</div>
+                        <div class="stat-card-value" id="statTotal">-</div>
+                        <span class="stat-card-badge badge-muted">INGESTED</span>
+                    </div>
+                    
+                    <div class="stat-card">
+                        <div class="stat-card-title">Normal Traffic</div>
+                        <div class="stat-card-value" id="statNormal">-</div>
+                        <span class="stat-card-badge badge-normal">LOW RISK</span>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-card-title">Anomalous / Suspicious</div>
+                        <div class="stat-card-value" id="statSuspicious">-</div>
+                        <span class="stat-card-badge badge-warning">MID RISK</span>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-card-title">Potential Data Exfil.</div>
+                        <div class="stat-card-value" id="statExfil">-</div>
+                        <span class="stat-card-badge badge-high">HIGH RISK</span>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-card-title">Known Attacks</div>
+                        <div class="stat-card-value" id="statAttack">-</div>
+                        <span class="stat-card-badge badge-critical">CRITICAL</span>
+                    </div>
+
+                </div>
+
+                <!-- Threat Meter -->
+                <div class="risk-meter-container">
+                    <span class="risk-meter-label">Aggregated Batch Threat Level:</span>
+                    <div class="risk-meter-bar-outer">
+                        <div class="risk-meter-bar-inner" id="riskMeter"></div>
+                    </div>
+                    <span class="risk-meter-val" id="riskMeterVal">0%</span>
+                </div>
+
+                <!-- Results Table panel -->
+                <div class="results-container">
+                    
+                    <div class="results-toolbar">
+                        <div class="search-wrapper">
+                            <input type="text" class="search-input" id="tableSearch" placeholder="Search by Port, Protocol...">
+                        </div>
+                        <div class="filter-wrapper">
+                            <span style="font-size: 0.75rem; color: var(--text-secondary);">Filter:</span>
+                            <select class="select-filter" id="decisionFilter">
+                                <option value="ALL">All Decisions</option>
+                                <option value="NORMAL">Normal Traffic</option>
+                                <option value="STATISTICAL_ANOMALY">Statistical Anomalies</option>
+                                <option value="SUSPICIOUS_ACTIVITY">Suspicious Activities</option>
+                                <option value="POTENTIAL_DATA_EXFILTRATION">Potential Data Exfiltration</option>
+                                <option value="KNOWN_ATTACK">Known Attacks</option>
+                            </select>
+                            <select class="select-filter" id="riskFilter">
+                                <option value="ALL">All Risks</option>
+                                <option value="LOW">Low Risk</option>
+                                <option value="MEDIUM">Medium Risk</option>
+                                <option value="HIGH">High Risk</option>
+                                <option value="CRITICAL">Critical Risk</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Table Responsive wrapper -->
+                    <div class="table-responsive">
+                        <table id="resultsTable">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Src Port</th>
+                                    <th>Dst Port</th>
+                                    <th>Proto</th>
+                                    <th>Bytes In/Out</th>
+                                    <th>Supervised Model</th>
+                                    <th>IF Anomaly</th>
+                                    <th>AE Anomaly</th>
+                                    <th>Decision Engine Label</th>
+                                    <th>Threat Level</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBody">
+                                <!-- Data rows injected dynamically -->
+                            </tbody>
+                        </table>
+                        
+                        <!-- Empty state -->
+                        <div class="no-data-state" id="noDataState">
+                            <div class="no-data-icon">📂</div>
+                            <h3>No Records Loaded</h3>
+                            <p style="font-size: 0.8125rem; margin-top: 0.25rem;">Please select or drag in a CSV network log file to inspect.</p>
+                        </div>
+                    </div>
+
+                    <!-- Pagination -->
+                    <div class="pagination-container" id="paginationContainer" style="display: none;">
+                        <span id="pageInfo">Showing 0 to 0 of 0 records</span>
+                        <div class="pagination-buttons">
+                            <button class="page-btn" id="prevPageBtn">Prev</button>
+                            <button class="page-btn" id="nextPageBtn">Next</button>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Spinner Loading Overlay -->
+    <div class="overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <p>Evaluating Network Traffic...</p>
+    </div>
+
+    <!-- Toast message -->
+    <div class="toast" id="toastMessage">File loaded successfully!</div>
+
+    <script>
+        // Global state
+        let allRecords = [];
+        let filteredRecords = [];
+        let currentPage = 1;
+        const recordsPerPage = 15;
+
+        // Dom Elements
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const toastMessage = document.getElementById('toastMessage');
+        const tableBody = document.getElementById('tableBody');
+        const noDataState = document.getElementById('noDataState');
+        const paginationContainer = document.getElementById('paginationContainer');
+        const pageInfo = document.getElementById('pageInfo');
+        const prevPageBtn = document.getElementById('prevPageBtn');
+        const nextPageBtn = document.getElementById('nextPageBtn');
+        const tableSearch = document.getElementById('tableSearch');
+        const decisionFilter = document.getElementById('decisionFilter');
+        const riskFilter = document.getElementById('riskFilter');
+
+        // Setup upload clicks
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        // File Selection
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFileUpload(e.target.files[0]);
+            }
+        });
+
+        // Drag and drop event listeners
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                uploadZone.classList.add('dragover');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                uploadZone.classList.remove('dragover');
+            }, false);
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                fileInput.files = files;
+                handleFileUpload(files[0]);
+            }
+        });
+
+        // Search and Filters
+        tableSearch.addEventListener('input', applyFilters);
+        decisionFilter.addEventListener('change', applyFilters);
+        riskFilter.addEventListener('change', applyFilters);
+
+        // Pagination buttons
+        prevPageBtn.addEventListener('click', () => {
+            if (currentPage > 1) {
+                currentPage--;
+                renderTable();
+            }
+        });
+
+        nextPageBtn.addEventListener('click', () => {
+            const maxPage = Math.ceil(filteredRecords.length / recordsPerPage);
+            if (currentPage < maxPage) {
+                currentPage++;
+                renderTable();
+            }
+        });
+
+        // Switch Training Visualization Tabs
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            // Activate target
+            event.target.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+        }
+
+        // Show Toast Messages
+        function showToast(message, isError = false) {
+            toastMessage.textContent = message;
+            toastMessage.className = 'toast';
+            if (isError) {
+                toastMessage.classList.add('error');
+            }
+            toastMessage.classList.add('show');
+            setTimeout(() => {
+                toastMessage.classList.remove('show');
+            }, 3000);
+        }
+
+        // File upload fetch
+        function handleFileUpload(file) {
+            if (!file.name.endsWith('.csv')) {
+                showToast('Please upload a valid CSV file.', true);
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // Show loading
+            loadingOverlay.style.display = 'flex';
+
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                loadingOverlay.style.display = 'none';
+                if (data.error) {
+                    showToast(data.error, true);
+                    return;
+                }
+                
+                showToast('File evaluated successfully!');
+                
+                // Update stats and lists
+                allRecords = data.results;
+                filteredRecords = [...allRecords];
+                currentPage = 1;
+                
+                updateStats(data.stats);
+                applyFilters();
+            })
+            .catch(error => {
+                loadingOverlay.style.display = 'none';
+                showToast('Error uploading file. Check console.', true);
+                console.error('Error:', error);
+            });
+        }
+
+        // Update Dashboard Stats Card
+        function updateStats(stats) {
+            document.getElementById('statTotal').textContent = stats.total.toLocaleString();
+            document.getElementById('statNormal').textContent = stats.NORMAL.toLocaleString();
+            
+            const midRisk = stats.STATISTICAL_ANOMALY + stats.SUSPICIOUS_ACTIVITY;
+            document.getElementById('statSuspicious').textContent = midRisk.toLocaleString();
+            
+            document.getElementById('statExfil').textContent = stats.POTENTIAL_DATA_EXFILTRATION.toLocaleString();
+            document.getElementById('statAttack').textContent = stats.KNOWN_ATTACK.toLocaleString();
+
+            // Calculate aggregated threat percentage
+            const nonNormalCount = stats.total - stats.NORMAL;
+            const threatPercent = stats.total > 0 ? Math.round((nonNormalCount / stats.total) * 100) : 0;
+            
+            const meter = document.getElementById('riskMeter');
+            const meterVal = document.getElementById('riskMeterVal');
+            
+            meter.style.width = `${threatPercent}%`;
+            meterVal.textContent = `${threatPercent}%`;
+
+            // Adjust threat meter bar colors based on severity
+            if (threatPercent < 5) {
+                meter.style.backgroundColor = '#10b981'; // Green
+            } else if (threatPercent < 20) {
+                meter.style.backgroundColor = '#f59e0b'; // Amber
+            } else if (threatPercent < 50) {
+                meter.style.backgroundColor = '#f97316'; // Orange
+            } else {
+                meter.style.backgroundColor = '#ef4444'; // Red
+            }
+        }
+
+        // Apply filters & search
+        function applyFilters() {
+            const query = tableSearch.value.toLowerCase().trim();
+            const decVal = decisionFilter.value;
+            const riskVal = riskFilter.value;
+
+            filteredRecords = allRecords.filter(row => {
+                // Text Query filter
+                const textMatch = 
+                    String(row.L4_SRC_PORT).includes(query) ||
+                    String(row.L4_DST_PORT).includes(query) ||
+                    String(row.PROTOCOL).includes(query) ||
+                    row.supervised_attack.toLowerCase().includes(query) ||
+                    row.decision.toLowerCase().includes(query);
+
+                // Dropdowns filters
+                const decMatch = (decVal === 'ALL') || (row.decision === decVal);
+                const riskMatch = (riskVal === 'ALL') || (row.risk === riskVal);
+
+                return textMatch && decMatch && riskMatch;
+            });
+
+            currentPage = 1;
+            renderTable();
+        }
+
+        // Populate Table Rows
+        function renderTable() {
+            tableBody.innerHTML = '';
+            
+            if (filteredRecords.length === 0) {
+                noDataState.style.display = 'flex';
+                paginationContainer.style.display = 'none';
+                return;
+            }
+
+            noDataState.style.display = 'none';
+            paginationContainer.style.display = 'flex';
+
+            const startIndex = (currentPage - 1) * recordsPerPage;
+            const endIndex = Math.min(startIndex + recordsPerPage, filteredRecords.length);
+            const pageData = filteredRecords.slice(startIndex, endIndex);
+
+            pageData.forEach(row => {
+                const tr = document.createElement('tr');
+                
+                // Set risk background row border/indicator if critical
+                let rowStyle = '';
+                if (row.risk === 'CRITICAL') rowStyle = 'style="background-color: #fef2f2"';
+                else if (row.risk === 'HIGH') rowStyle = 'style="background-color: #fff7ed"';
+                
+                // Color code risk badge
+                let riskBadgeClass = 'badge-normal';
+                if (row.risk === 'MEDIUM') riskBadgeClass = 'badge-warning';
+                else if (row.risk === 'HIGH') riskBadgeClass = 'badge-high';
+                else if (row.risk === 'CRITICAL') riskBadgeClass = 'badge-critical';
+
+                tr.innerHTML = `
+                    <td ${rowStyle}>#${row.id}</td>
+                    <td ${rowStyle}>${row.L4_SRC_PORT}</td>
+                    <td ${rowStyle}>${row.L4_DST_PORT}</td>
+                    <td ${rowStyle}>${row.PROTOCOL}</td>
+                    <td ${rowStyle}>${row.IN_BYTES.toLocaleString()} / ${row.OUT_BYTES.toLocaleString()}</td>
+                    <td ${rowStyle}>
+                        <strong>${row.supervised_attack}</strong>
+                        <div style="font-size: 0.65rem; color: var(--text-secondary);">${(row.supervised_confidence * 100).toFixed(1)}% conf</div>
+                    </td>
+                    <td ${rowStyle}><span class="badge ${row.if_anomaly ? 'badge-yes' : 'badge-no'}">${row.if_anomaly ? 'Yes' : 'No'}</span></td>
+                    <td ${rowStyle}><span class="badge ${row.ae_anomaly ? 'badge-yes' : 'badge-no'}">${row.ae_anomaly ? 'Yes' : 'No'}</span></td>
+                    <td ${rowStyle}><strong>${row.decision.replace(/_/g, ' ')}</strong></td>
+                    <td ${rowStyle}><span class="badge ${riskBadgeClass}">${row.risk}</span></td>
+                `;
+                
+                tableBody.appendChild(tr);
+            });
+
+            // Update Pagination display text
+            pageInfo.textContent = `Showing ${startIndex + 1} to ${endIndex} of ${filteredRecords.length} records`;
+            
+            // Update buttons state
+            prevPageBtn.disabled = (currentPage === 1);
+            nextPageBtn.disabled = (currentPage === Math.ceil(filteredRecords.length / recordsPerPage));
+        }
+    </script>
+</body>
+</html>
